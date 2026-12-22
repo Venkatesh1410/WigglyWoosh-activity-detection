@@ -31,6 +31,12 @@ def load_video(video_path):
         cap.get(cv2.CAP_PROP_FRAME_COUNT)
     )
 
+    if fps <= 0:
+        cap.release()
+        raise ValueError(
+            f"Video has no usable frame rate: {video_path}"
+        )
+
     duration_ms = int(
         (frame_count / fps) * 1000
     )
@@ -45,7 +51,36 @@ def load_video(video_path):
 
 def load_imu(imu_path):
 
-    return pd.read_csv(imu_path)
+    imu = pd.read_csv(imu_path)
+
+    required = [
+        "timestamp_ms",
+        "accel_x",
+        "accel_y",
+        "accel_z",
+        "gyro_x",
+        "gyro_y",
+        "gyro_z",
+    ]
+
+    missing = [
+        name
+        for name in required
+        if name not in imu.columns
+    ]
+
+    if missing:
+        raise ValueError(
+            "IMU CSV is missing columns: "
+            + ", ".join(missing)
+        )
+
+    if imu.empty:
+        raise ValueError(
+            f"IMU CSV has no rows: {imu_path}"
+        )
+
+    return imu
 
 
 # --------------------------------------------------
@@ -126,6 +161,16 @@ def get_video_motion(video_path, model):
                             int,
                             box.xyxy[0]
                         )
+
+                        height, width = gray.shape
+
+                        x1 = max(0, min(x1, width - 1))
+                        y1 = max(0, min(y1, height - 1))
+                        x2 = max(0, min(x2, width))
+                        y2 = max(0, min(y2, height))
+
+                        if x2 <= x1 or y2 <= y1:
+                            continue
 
                         last_box = (
                             x1,
@@ -247,11 +292,27 @@ def get_video_confidences(
         if s == "FULL"
     ]
 
-    roi_min = min(roi_values)
-    roi_max = max(roi_values)
+    if not roi_values and not full_values:
+        raise ValueError(
+            "No video frames were available for motion scoring"
+        )
 
-    full_min = min(full_values)
-    full_max = max(full_values)
+    # A clip can be entirely ROI or entirely full-frame.
+    # min() on an empty list would crash, so the missing
+    # source reuses the range that does exist.
+    if roi_values:
+        roi_min = min(roi_values)
+        roi_max = max(roi_values)
+    else:
+        roi_min = min(full_values)
+        roi_max = max(full_values)
+
+    if full_values:
+        full_min = min(full_values)
+        full_max = max(full_values)
+    else:
+        full_min = roi_min
+        full_max = roi_max
 
     frame_confidences = []
 
@@ -280,8 +341,9 @@ def get_video_confidences(
             float(conf)
         )
 
-    window_frames = int(
-        fps * 0.5
+    window_frames = max(
+        1,
+        int(fps * 0.5)
     )
 
     video_confidences = []
@@ -454,7 +516,7 @@ def main():
 
         print(
             "Usage:\n"
-            "python run_pipeline_clean.py "
+            "python run_pipeline.py "
             "<video_path> <imu_csv>"
         )
 
@@ -466,6 +528,8 @@ def main():
     cap, fps, duration_ms = load_video(
         video_path
     )
+
+    cap.release()
 
     imu = load_imu(
         imu_path
@@ -531,8 +595,6 @@ def main():
     print(
     "timeline.json generated"
 )
-
-    cap.release()
 
 
 if __name__ == "__main__":

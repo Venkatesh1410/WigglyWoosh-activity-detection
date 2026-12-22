@@ -1,39 +1,46 @@
-# WigglyWoosh-activity-detection
+# WigglyWoosh activity detection
 
-Activity classification system pipeline using both computer vision and IMU sensor inputs for the classification of dog activity as either "Active" or "Static."
+Dog activity is labelled Active or Static from a video and a collar IMU. A pretrained YOLOv8n model finds the dog. Motion inside that box is fused with accelerometer and gyroscope energy, and the result is written to a timeline sampled every 500 ms.
 
 ## Files
 
-- [run_pipeline.py](./run_pipeline.py) — Main inference pipeline
-- [solution.md](./solution.md) — Technical explanation of the approach
-- [timeline.json](./timeline.json) — Generated activity timeline sampled at 2 Hz
+- [run_pipeline.py](./run_pipeline.py) — inference pipeline
+- [solution.md](./solution.md) — method
+- [timeline.json](./timeline.json) — sample timeline from the challenge run, 0 ms to 22000 ms
+- [requirements.txt](./requirements.txt) — Python packages
+
+The challenge video and IMU file are not in this repository. The sample timeline was produced from those files. `yolov8n.pt` is downloaded by Ultralytics on the first run.
 
 ## Approach
 
-The solution combines:
+1. YOLOv8n localizes the dog. COCO class 16 is the dog class. Inference runs every 10 frames.
+2. The last box is kept for 30 frames when a detection is missed.
+3. Motion is the mean grayscale frame difference inside that box.
+4. If no valid box is available, motion is measured on the full frame.
+5. ROI motion and full-frame motion are normalized separately.
+6. IMU confidence comes from accelerometer magnitude and gyroscope magnitude.
+7. While both streams exist, confidence is `0.7 * video + 0.3 * IMU`. After the IMU ends, the score is video only.
+8. Confidence of 0.25 or higher is Active. Below that is Static.
 
-1. YOLOv8n-based dog localization
-2. Persistent bounding box tracking
-3. ROI-based motion estimation
-4. Full-frame fallback motion estimation
-5. IMU energy analysis (accelerometer + gyroscope)
-6. Confidence-based sensor fusion
+## Output
 
-Activity confidence is determined through the process of weighted fusion of visual and inertial signals and then exported as a structured JSON timeline.
+Each timeline entry looks like this:
 
-## Output Format
-
-Each timeline entry contains:
-
+```json
 {
   "timestamp_ms": 500,
   "activity": "Active",
   "confidence": 0.82
 }
+```
 
-## Execution
+## Run
 
-{python run_pipeline.py Dog_Video.mp4 collar_imu.csv}
+```bash
+pip install -r requirements.txt
+python run_pipeline.py Dog_Video.mp4 collar_imu.csv
+```
 
-This generates:
-- timeline.json
+The IMU CSV needs these columns: `timestamp_ms`, `accel_x`, `accel_y`, `accel_z`, `gyro_x`, `gyro_y`, `gyro_z`.
+
+This writes `timeline.json`.

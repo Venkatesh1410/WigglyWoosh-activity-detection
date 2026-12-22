@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+yolov8n.pt
+Dog_Video.mp4
+collar_imu.csv

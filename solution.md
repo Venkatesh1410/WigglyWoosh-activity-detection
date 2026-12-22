@@ -13,8 +13,8 @@ The resulting output is the timeline of activities tagged with confidence values
 
 ### Video-Based Activity Estimation
 
-The YOLOv8n is a pretrained model that is applied for dog localization in the video feed. The localization is not done based on full-motion detection but only in the detected dog area.
-To balance accuracy and computational efficiency, YOLO inference is executed every 10 frames.
+YOLOv8n is a pretrained model used for dog localization. COCO class 16 is the dog class. Other classes are ignored. Motion is then measured in the detected dog area, not from full-frame motion alone.
+To balance accuracy and computational efficiency, YOLO inference is executed every 10 frames. Boxes are clipped to the frame so a box that sits on the edge still gives a valid region.
 
 
 ### Persistent ROI Tracking
@@ -85,3 +85,11 @@ The pipeline generates a timeline.json file sampled at 2 Hz, where each entry co
 
 The complete implementation is provided in a single executable file:
 - run_pipeline.py
+
+Run it with:
+
+```bash
+python run_pipeline.py Dog_Video.mp4 collar_imu.csv
+```
+
+The challenge video and IMU CSV are not stored in this repository. The committed `timeline.json` is the sample output from that run.
